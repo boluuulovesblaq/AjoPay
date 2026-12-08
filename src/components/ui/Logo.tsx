@@ -9,7 +9,7 @@ export function Logo({ to = '/', inverted = false }: { to?: string; inverted?: b
         aria-hidden
       >
         A
-        <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-accent ring-2 ring-background" />
+        <span className={cn('absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-accent ring-2', inverted ? 'ring-inverse' : 'ring-background')} />
       </span>
       <span>
         Ajo<span className={inverted ? 'text-accent' : 'text-accent-strong'}>Pay</span>
