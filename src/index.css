@@ -1,54 +1,35 @@
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+@import "tailwindcss";
+
+/* Design tokens (spec: Design direction). Use as bg-surface, text-ink, border-border, text-accent-strong ... */
+@theme {
+  --color-background: #ffffff;
+  --color-surface: #fafafa;
+  --color-border: #e5e5e5;
+  --color-ink: #0a0a0a;
+  --color-ink-muted: #525252;
+  --color-accent: #f97316;        /* highlights, progress, active tabs, key totals. Never white text on it. */
+  --color-accent-strong: #c2410c; /* orange text on white; white text on orange buttons */
+  --color-success: #16a34a;       /* confirmed */
+  --color-danger: #dc2626;        /* overdue, rejected, disputed */
+  --color-pending: #2563eb;       /* claimed, awaiting confirmation */
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-:root {
-  --amber: #F59E0B;
-  --ember: #EA580C;
-  --charcoal: #1C1917;
-  --charcoal-mid: #292524;
-  --charcoal-soft: #44403C;
-  --cream: #FFF7ED;
-  --muted: #A8A29E;
-  --white: #FFFFFF;
-  --success: #22C55E;
-  --danger: #EF4444;
-  --font-display: 'Sora', sans-serif;
-  --font-body: 'DM Sans', sans-serif;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-ink font-sans antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ink;
+  }
 }
 
-html {
-  scroll-behavior: smooth;
-}
-
-body {
-  font-family: var(--font-body);
-  background: var(--charcoal);
-  color: var(--white);
-  overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
-}
-
-.ajopay-input {
-  width: 100%;
-  padding: 0.75rem 1rem;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
-  color: var(--white);
-  font-family: var(--font-body);
-  font-size: 0.9rem;
-  outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.ajopay-input:focus {
-  border-color: var(--amber);
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.14);
-}
-
-.ajopay-input.has-error {
-  border-color: var(--danger);
+/* Amounts line up in columns. */
+@utility amount {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
