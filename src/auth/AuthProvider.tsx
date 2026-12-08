@@ -8,6 +8,8 @@ interface AuthState {
   user: User | null
   loading: boolean
   signInWithMagicLink: (email: string, redirectTo?: string) => Promise<void>
+  /** Leaves the page for Google, then returns to `returnTo` (an in-app path). */
+  signInWithGoogle: (returnTo: string) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -40,6 +42,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { error } = await supabase.auth.signInWithOtp({
           email,
           options: { emailRedirectTo: new URL(redirectTo, window.location.origin).toString() },
+        })
+        if (error) throw error
+      },
+      async signInWithGoogle(returnTo) {
+        if (!supabase) throw new Error('not_configured')
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: new URL(returnTo, window.location.origin).toString() },
         })
         if (error) throw error
       },
