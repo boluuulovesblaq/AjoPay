@@ -6,9 +6,9 @@ type Size = 'sm' | 'md' | 'lg'
 
 const VARIANTS: Record<Variant, string> = {
   // Spec: primary buttons are black with white text; orange is for emphasis only.
-  primary: 'bg-ink text-white hover:bg-ink/85',
+  primary: 'bg-primary text-on-primary hover:bg-primary/85',
   secondary: 'bg-background text-ink border border-border hover:bg-surface',
-  accent: 'bg-accent-strong text-white hover:bg-accent-strong/90', // white on #C2410C passes contrast
+  accent: 'bg-accent text-on-accent hover:bg-accent/90', // black text on orange in both modes
   ghost: 'text-ink hover:bg-surface',
   danger: 'bg-background text-danger border border-danger/30 hover:bg-danger/5',
 }
@@ -36,7 +36,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors',
+        'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition',
         'disabled:cursor-not-allowed disabled:opacity-50',
         VARIANTS[variant],
         SIZES[size],

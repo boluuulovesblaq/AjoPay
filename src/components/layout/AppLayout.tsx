@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Logo } from '../ui/Logo'
 import { useAuth } from '../../auth/AuthProvider'
 import { cn } from '../../lib/cn'
+import { ThemeToggleButton } from '../../theme/ThemeToggle'
 
 const NAV = [
   { to: '/home', label: 'Home', icon: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z' },
@@ -26,7 +27,7 @@ export function AppLayout() {
   return (
     <div className="flex min-h-dvh flex-col pb-16 md:pb-0">
       <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Logo to="/home" />
           <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
             {NAV.map((item) => (
@@ -36,8 +37,8 @@ export function AppLayout() {
                 end
                 className={({ isActive }) =>
                   cn(
-                    'rounded-lg px-3 py-2 text-sm font-medium',
-                    isActive ? 'bg-surface text-ink shadow-[inset_0_-2px_0_var(--color-accent)]' : 'text-ink-muted hover:text-ink',
+                    'rounded-lg px-3 py-2 text-sm font-medium transition',
+                    isActive ? 'bg-primary text-on-primary' : 'text-ink-muted hover:bg-surface hover:text-ink',
                   )
                 }
               >
@@ -45,13 +46,16 @@ export function AppLayout() {
               </NavLink>
             ))}
           </nav>
-          <button type="button" onClick={signOut} className="text-sm font-medium text-ink-muted hover:text-ink">
-            Sign out
-          </button>
+          <div className="flex items-center gap-2">
+            <ThemeToggleButton />
+            <button type="button" onClick={signOut} className="rounded-lg px-3 py-2 text-sm font-medium text-ink-muted hover:bg-surface hover:text-ink">
+              Sign out
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location.pathname}

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { cn } from '../lib/cn'
-import { Card } from '../components/ui/Card'
+import { Money } from '../components/ui/Money'
+import type { Kobo } from '../types/money'
 import { ScreenPlaceholder } from './ScreenPlaceholder'
 
 const TABS = [
@@ -23,9 +24,23 @@ export default function HomePage() {
       requirements={['FR-25']}
       calls={['get_my_dashboard']}
     >
-      <Card className="border-pending/20 bg-pending/5 text-sm">
-        <span className="font-medium">Action needed:</span> payments to make and claims to confirm will appear here.
-      </Card>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl bg-inverse p-5 text-on-inverse ring-1 ring-border">
+          <p className="text-sm text-on-inverse/60">I'm saving</p>
+          <Money kobo={0 as Kobo} className="mt-2 block text-3xl font-semibold" />
+          <p className="mt-1 text-xs text-on-inverse/50">across 0 groups</p>
+        </div>
+        <div className="rounded-2xl border border-border p-5">
+          <p className="text-sm text-ink-muted">Saving with me</p>
+          <Money kobo={0 as Kobo} className="mt-2 block text-3xl font-semibold" />
+          <p className="mt-1 text-xs text-ink-muted">held for others</p>
+        </div>
+        <div className="rounded-2xl border border-accent/40 bg-accent/5 p-5">
+          <p className="text-sm text-ink-muted">Action needed</p>
+          <p className="amount mt-2 text-3xl font-semibold">0</p>
+          <p className="mt-1 text-xs text-ink-muted">payments to make or confirm</p>
+        </div>
+      </div>
 
       <div role="tablist" aria-label="Groups" className="flex gap-6 border-b border-border">
         {TABS.map((t) => (
@@ -43,9 +58,9 @@ export default function HomePage() {
         ))}
       </div>
 
-      <div role="tabpanel" className="flex flex-col items-start gap-4 py-6">
+      <div role="tabpanel" className="flex flex-col items-start gap-4 rounded-2xl border border-dashed border-border p-8">
         <p className="text-ink-muted">{active.empty}</p>
-        <Link to="/groups/new" className="inline-flex h-10 items-center rounded-lg bg-ink px-4 text-sm font-medium text-white hover:bg-ink/85">
+        <Link to="/groups/new" className="inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-medium text-on-primary hover:bg-primary/85">
           Create a group
         </Link>
       </div>
