@@ -13,10 +13,41 @@
   --color-danger: #dc2626;        /* overdue, rejected, disputed */
   --color-pending: #2563eb;       /* claimed, awaiting confirmation */
 
+  /* Roles that flip between modes */
+  --color-primary: #0a0a0a;       /* primary buttons, active nav */
+  --color-on-primary: #ffffff;
+  --color-inverse: #0a0a0a;       /* black sections and tiles */
+  --color-on-inverse: #ffffff;
+  --color-on-accent: #0a0a0a;     /* text on orange: always black (white on #F97316 fails contrast) */
+
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
+/* Dark mode: <html data-theme="dark">, set by ThemeProvider (and the inline script in index.html). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-background: #0a0a0a;
+    --color-surface: #151515;
+    --color-border: #2a2a2a;
+    --color-ink: #fafafa;
+    --color-ink-muted: #a3a3a3;
+    --color-accent: #f97316;
+    --color-accent-strong: #fb923c; /* orange text on dark backgrounds */
+    --color-success: #22c55e;
+    --color-danger: #f87171;
+    --color-pending: #60a5fa;
+    --color-primary: #fafafa;
+    --color-on-primary: #0a0a0a;
+    --color-inverse: #161616;
+    --color-on-inverse: #fafafa;
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
   }
