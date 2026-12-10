@@ -81,12 +81,17 @@ export interface ToConfirm {
   transaction_id: string
   group_id: string
   group_name: string
-  type: string
+  /** contribution: someone paid you. payout / withdrawal: the holder paid you out. */
+  type: 'contribution' | 'payout' | 'withdrawal' | string
   amount_kobo: Kobo
   reference_code: string
+  /** What the payer was told to put in the transfer description: look for it on your statement. */
+  narration_ref: string | null
   payer_name: string | null
   is_anonymous: boolean
   is_guest: boolean
+  note: string | null
+  has_attachment: boolean
   claimed_at: string
 }
 
@@ -126,7 +131,7 @@ export interface Dashboard {
 }
 
 /** Brands every `*_kobo` field (at any depth) as Kobo, rejecting non-integers. */
-function brandKobo<T>(value: T): T {
+export function brandKobo<T>(value: T): T {
   if (Array.isArray(value)) return value.map(brandKobo) as T
   if (value && typeof value === 'object') {
     return Object.fromEntries(
