@@ -125,7 +125,7 @@ function ActionList({ data }: { data: Dashboard }) {
     })),
     ...data.to_pay.map((p) => ({
       key: `p-${p.obligation_id}`,
-      to: `/groups/${p.group_id}/pay`,
+      to: `/groups/${p.group_id}/pay?obligation=${p.obligation_id}`,
       title: p.payee?.name ? `Pay ${p.payee.name}` : `Pay into ${p.group_name}`,
       sub: `${p.group_name} · round ${p.cycle_number} · due ${formatDate(p.due_date)}`,
       amount: p.amount_kobo,
