@@ -1,6 +1,6 @@
 # AjoPay — handoff (8 Dec 2026)
 
-Phase 1 (Supabase backend) is complete (10 Dec 2026). Seven migrations are written and pass a smoke
+Phase 1 (Supabase backend) is complete (10 Dec 2026). Nine migrations are written and pass a smoke
 test against Postgres 16. This file has the decisions, what exists, and exactly what is left.
 
 Full product spec (with diagrams): "AjoPay — Product Spec" Claude Doc —
@@ -60,6 +60,8 @@ supabase/migrations/
   20261208000005_security.sql        RLS select policies on every table, revoked writes, function grants
   20261208000006_storage.sql         private receipts bucket and its upload/read policies
   20261210000007_shortfall_guard.sql guarded shortfalls on reversals (see 3f)
+  20261210000008_bank_verification.sql bank accounts verified with Paystack (see 3g)
+  20261210000009_hide_amounts.sql    "Hide amounts" enforced on the server (see 3h)
 supabase/tests/
   local_shim.sql   stand-in for Supabase's auth/storage schemas and roles (plain Postgres testing only)
   smoke.sql        managed-ajo flow: create, join, start, claim, confirm, guards; overview/dashboard per
@@ -71,7 +73,7 @@ transactions, attachments, ledger_accounts, ledger_entries, invite_codes, code_a
 disputes, audit_log, notifications. (`profiles` is the spec's `users`, keyed to `auth.users`.)
 
 RPCs already written (all SECURITY DEFINER, check `auth.uid()` themselves):
-- Profile/bank: `update_my_profile`, `link_verified_phone`, `add_bank_account`, `deactivate_bank_account`, `set_receiving_account`
+- Profile/bank: `update_my_profile`, `link_verified_phone`, `add_bank_account` (seed/tests only since 000008, see 3g), `deactivate_bank_account`, `set_receiving_account`
 - Groups: `create_group`, `update_group_details`, `update_group_visibility`, `cancel_group`, `set_payout_positions`, `start_group`
 - Links/members: `get_invite_code`, `regenerate_invite_code`, `preview_invite` (anon), `join_with_code`, `request_to_join`, `set_member_status`, `update_my_membership`, `mark_notifications_read`
 - Money: `get_payment_details`, `claim_payment`, `confirm_transaction`, `reject_transaction`, `record_payout`, `record_expense`, `reverse_transaction`, `raise_dispute`, `resolve_dispute`
@@ -172,6 +174,40 @@ Frontend impact: `resolve_dispute` now has a 4th optional argument and returns
 Tested in `flows.sql` section E; applied to local Supabase with `npx supabase migration up`.
 
 ---
+
+### 3g. Paystack bank verification — DONE (10 Dec 2026)
+Edge function `supabase/functions/bank-accounts/` + migration `20261210000008_bank_verification.sql`.
+- Contract (as `src/api/bankAccounts.ts` expects), POST with the user's JWT:
+  `{action:'banks'}` -> `{banks:[{code,name}]}` (Paystack list, cached 24h);
+  `{action:'resolve', bank_code, account_number}` -> `{account_name}`;
+  `{action:'save', bank_code, account_number}` -> `{id, bank_name, account_number, account_name}`.
+  `save` looks the account up again on the server and stores Paystack's name with `verified_at`; a name sent
+  by the client is ignored. Errors `{error}`: invalid_input 400, not_authenticated 401, account_not_found 404,
+  too_many_bank_accounts 409, too_many_requests 429, provider_unavailable 502/503.
+- Lookup limit per user: 10 per 10 minutes, 50 per day (`bank_lookups`, `note_bank_lookup`), because a lookup
+  reveals a stranger's name from an account number.
+- `save_verified_bank_account` and `note_bank_lookup` are service-role only. `add_bank_account` (typed name) is
+  no longer callable by the app: the only way to add an account is the verified path.
+- Files: `paystack.ts` (client; fetch injected), `handler.ts` (logic), `index.ts` (wiring),
+  `handler_test.ts` (12 tests: `deno test --no-config --no-lock supabase/functions/bank-accounts/`).
+- Secrets: `PAYSTACK_SECRET_KEY` (required; without it the function answers 503 provider_unavailable),
+  `ALLOWED_ORIGINS` (default `*`). Locally put them in `supabase/functions/.env` (git-ignored); in production
+  `npx supabase secrets set PAYSTACK_SECRET_KEY=...`. Never in `src/` or `.env.local`.
+- NOT yet checked against the live Paystack API (their docs site blocks automated reads; endpoints are
+  `GET /bank?country=nigeria` and `GET /bank/resolve`). First run with a test key: confirm a known account
+  resolves and a wrong number gives account_not_found. Paystack test mode limits how many resolves you can do.
+
+### 3h. Hide amounts on the server — DONE (10 Dec 2026), `20261210000009_hide_amounts.sql`
+Decision (10 Dec 2026): the eye button is a saved per-user setting, and the server leaves amounts out of the
+response, not only the screen. Real amounts stay where the person is acting (they need the exact figure).
+- `profiles.hide_amounts` (default false); change it with `set_hide_amounts(p_hidden boolean) -> boolean`.
+- While on, `get_my_dashboard` and `get_group_overview` return null for every `*_kobo` field and carry
+  `amounts_hidden: true` (always present, false otherwise). Kept: dashboard `to_pay`, `to_confirm`,
+  `open_disputes`; overview activity items waiting for this person to confirm. `get_payment_details` unchanged.
+- Privacy from onlookers, not access control: a person can still read their own rows through RLS. Who may see
+  others' numbers is still group visibility.
+- Frontend impact: amount fields can be null; read the setting from `profiles.hide_amounts` instead of
+  localStorage; after toggling, refetch dashboard/overview.
 
 ## 4. Testing
 

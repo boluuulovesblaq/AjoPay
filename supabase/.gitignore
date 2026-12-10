@@ -6,3 +6,6 @@
 .env.keys
 .env.local
 .env.*.local
+
+# secrets for edge functions (PAYSTACK_SECRET_KEY etc.): never commit
+.env

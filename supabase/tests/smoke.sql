@@ -340,3 +340,94 @@ do $$ begin
   raise notice 'ok: receipts hidden from outsiders';
 end $$;
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- Bank accounts verified with Paystack (migration 000008). The edge function runs as service_role.
+-- ---------------------------------------------------------------------------
+-- the app can no longer add a typed (unverified) account, nor call the server-only functions
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444"}',false);
+set role authenticated;
+do $$ begin perform add_bank_account('058','GTBank','9999999999','ANY NAME I LIKE'); raise exception 'SHOULD HAVE FAILED'; exception when insufficient_privilege then raise notice 'blocked as expected: %', sqlerrm; end $$;
+do $$ begin perform save_verified_bank_account('44444444-4444-4444-4444-444444444444','058','GTBank','9999999999','FAKE'); raise exception 'SHOULD HAVE FAILED'; exception when insufficient_privilege then raise notice 'blocked as expected: %', sqlerrm; end $$;
+do $$ begin perform note_bank_lookup('44444444-4444-4444-4444-444444444444'); raise exception 'SHOULD HAVE FAILED'; exception when insufficient_privilege then raise notice 'blocked as expected: %', sqlerrm; end $$;
+do $$ begin perform count(*) from bank_lookups; raise exception 'SHOULD HAVE FAILED'; exception when insufficient_privilege then raise notice 'blocked as expected: %', sqlerrm; end $$;
+reset role;
+
+set role service_role;
+do $$
+declare u uuid := '44444444-4444-4444-4444-444444444444'; r jsonb; r2 jsonb; i int;
+begin
+  r := save_verified_bank_account(u, '058', 'GTBank', '9999999999', 'CHIDI OKAFOR');
+  assert (select verified_at is not null from bank_accounts where id = (r->>'id')::uuid), 'saved as verified';
+  assert r->>'account_name' = 'CHIDI OKAFOR' and r->>'bank_name' = 'GTBank', 'returns the saved account';
+  r2 := save_verified_bank_account(u, '058', 'GTBank', '9999999999', 'chidi okafor');
+  assert r2->>'id' = r->>'id', 'saving the same account again reuses it';
+  begin perform save_verified_bank_account(u, '058', 'GTBank', '12345', 'X Y'); assert false, 'bad number accepted';
+  exception when others then assert sqlerrm = 'invalid_input', sqlerrm; end;
+  -- 5-account limit (Chidi now has 1)
+  for i in 1..4 loop perform save_verified_bank_account(u, '044', 'Access Bank', '800000000' || i, 'CHIDI OKAFOR'); end loop;
+  begin perform save_verified_bank_account(u, '044', 'Access Bank', '8000000009', 'CHIDI OKAFOR'); assert false, '6th account accepted';
+  exception when others then assert sqlerrm = 'too_many_bank_accounts', sqlerrm; end;
+  -- lookup limit: 10 per 10 minutes
+  for i in 1..10 loop perform note_bank_lookup(u); end loop;
+  begin perform note_bank_lookup(u); assert false, '11th lookup allowed';
+  exception when others then assert sqlerrm = 'too_many_requests', sqlerrm; end;
+  begin perform note_bank_lookup('00000000-0000-0000-0000-000000000000'); assert false, 'unknown user allowed';
+  exception when others then assert sqlerrm = 'not_authenticated', sqlerrm; end;
+  raise notice 'ok: verified bank accounts and lookup limit';
+end $$;
+reset role;
+
+-- the owner sees the verified account through RLS
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444"}',false);
+set role authenticated;
+do $$ begin
+  assert (select count(*) from bank_accounts where verified_at is not null) = 5, 'owner sees own verified accounts';
+  raise notice 'ok: verified accounts readable by owner';
+end $$;
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Hide amounts on the server (migration 000009). Tunde has a payout waiting for him to confirm.
+-- ---------------------------------------------------------------------------
+select set_config('request.jwt.claims','{"sub":"22222222-2222-2222-2222-222222222222"}',false);
+set role authenticated;
+do $$
+declare d jsonb; o jsonb; g uuid; a jsonb; masked int := 0; kept int := 0;
+begin
+  d := get_my_dashboard();
+  assert d->>'amounts_hidden' = 'false' and (d->'totals'->>'paid_kobo')::bigint > 0, 'amounts shown by default';
+  assert set_hide_amounts(true), 'turned on';
+
+  d := get_my_dashboard();
+  assert d->>'amounts_hidden' = 'true', 'flag set';
+  assert d->'totals'->'paid_kobo' = 'null'::jsonb and d->'totals'->'to_confirm_kobo' = 'null'::jsonb, 'totals hidden';
+  assert (select bool_and(x->'paid_kobo' = 'null'::jsonb and x->'balance_kobo' = 'null'::jsonb) from jsonb_array_elements(d->'saving') x), 'group cards hidden';
+  assert jsonb_array_length(d->'to_confirm') = 1 and (d->'to_confirm'->0->>'amount_kobo')::bigint = 5000000, 'payout to confirm keeps its amount';
+  assert d::text !~ '"(paid|owed|held|balance|received|claimed|target|awaiting)_kobo": [0-9]', 'no balance or total leaks anywhere';
+
+  g := (d->'saving'->0->>'group_id')::uuid;
+  o := get_group_overview(g);
+  assert o->>'amounts_hidden' = 'true', 'overview flag';
+  assert o->'totals'->'held_kobo' = 'null'::jsonb and o->'me'->'paid_kobo' = 'null'::jsonb and o->'group'->'amount_kobo' = 'null'::jsonb, 'overview totals hidden';
+  assert (select bool_and(m->'balance_kobo' = 'null'::jsonb) from jsonb_array_elements(o->'members') m), 'member numbers hidden';
+  for a in select * from jsonb_array_elements(o->'activity') loop
+    if a->>'status' = 'claimed' and a->>'type' = 'payout' then
+      assert (a->>'amount_kobo')::bigint = 5000000, 'payout to confirm keeps its amount in activity'; kept := kept + 1;
+    else
+      assert a->'amount_kobo' = 'null'::jsonb, 'other activity hidden'; masked := masked + 1;
+    end if;
+  end loop;
+  assert kept = 1 and masked >= 1, format('activity kept %s masked %s', kept, masked);
+
+  perform set_hide_amounts(false);
+  assert (get_my_dashboard()->'totals'->>'paid_kobo')::bigint > 0, 'amounts back when turned off';
+  raise notice 'ok: hide amounts on the server';
+end $$;
+-- the full versions are not callable from the app
+do $$ begin perform _get_my_dashboard_full(); raise exception 'SHOULD HAVE FAILED'; exception when insufficient_privilege then raise notice 'blocked as expected: %', sqlerrm; end $$;
+do $$ begin perform _get_group_overview_full(gen_random_uuid()); raise exception 'SHOULD HAVE FAILED'; exception when insufficient_privilege then raise notice 'blocked as expected: %', sqlerrm; end $$;
+reset role;
+set role anon;
+do $$ begin perform set_hide_amounts(true); raise exception 'SHOULD HAVE FAILED'; exception when insufficient_privilege then raise notice 'blocked as expected: %', sqlerrm; end $$;
+reset role;
