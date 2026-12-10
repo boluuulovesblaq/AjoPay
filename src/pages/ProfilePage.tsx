@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ThemeSelector } from '../theme/ThemeToggle'
 import { useAuth } from '../auth/AuthProvider'
 import { useDashboard } from '../api/dashboard'
@@ -11,7 +11,7 @@ import { Button } from '../components/ui/Button'
 /**
  * Profile and settings. On phones this is one page reached from the Profile tab;
  * on bigger screens the sidebar links straight to each section (#bank-accounts, ...).
- * Still to build: update_my_profile, deactivate_bank_account, mark_notifications_read.
+ * Still to build: update_my_profile, deactivate_bank_account.
  */
 export default function ProfilePage() {
   const { user, signOut } = useAuth()
@@ -48,10 +48,13 @@ export default function ProfilePage() {
         <BankAccounts />
       </Panel>
 
-      <Panel id="notifications" title="Notifications" soon>
-        <p className="text-sm text-ink-muted">
-          {data?.unread_notifications ? `You have ${data.unread_notifications} unread.` : 'No unread notifications.'}
-        </p>
+      <Panel id="notifications" title="Notifications">
+        <Link to="/notifications" className="flex items-center justify-between gap-3 rounded-xl text-sm hover:text-ink">
+          <span className="text-ink-muted">
+            {data?.unread_notifications ? `You have ${data.unread_notifications} unread.` : 'No unread notifications.'}
+          </span>
+          <span className="font-medium text-accent-strong">Open →</span>
+        </Link>
       </Panel>
 
       <Panel id="appearance" title="Appearance">

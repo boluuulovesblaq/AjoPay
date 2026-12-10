@@ -5,12 +5,12 @@ import { ICON_BUTTON } from './iconButton'
 
 const BELL = 'M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0'
 
-/** Bell that links to the notifications section, with the unread count on it. */
+/** Bell that links to the notifications page, with the unread count on it. */
 export function NotificationBell({ count, className }: { count: number; className?: string }) {
   const label = count === 0 ? 'Notifications, none unread' : `Notifications, ${count} unread`
   return (
     <Link
-      to="/profile#notifications"
+      to="/notifications"
       aria-label={label}
       title={label}
       className={cn(ICON_BUTTON, className)}

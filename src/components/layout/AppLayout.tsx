@@ -43,7 +43,7 @@ const PROFILE: NavItem = { to: '/profile', label: 'Profile', icon: ICONS.profile
 const ACCOUNT: NavItem[] = [
   { to: '/profile', label: 'My details', icon: ICONS.profile, match: (p, h) => p === '/profile' && (h === '' || h === '#details') },
   { to: '/profile#bank-accounts', label: 'Bank accounts', icon: ICONS.bank, match: (p, h) => p === '/profile' && h === '#bank-accounts' },
-  { to: '/profile#notifications', label: 'Notifications', icon: ICONS.bell, match: (p, h) => p === '/profile' && h === '#notifications' },
+  { to: '/notifications', label: 'Notifications', icon: ICONS.bell, match: (p) => p === '/notifications' },
 ]
 
 function Icon({ d, className = 'size-5' }: { d: string; className?: string }) {

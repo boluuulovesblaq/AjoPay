@@ -21,6 +21,7 @@ const GroupSettingsPage = lazy(() => import('./pages/GroupSettingsPage'))
 const ConfirmPage = lazy(() => import('./pages/ConfirmPage'))
 const DisputePage = lazy(() => import('./pages/DisputePage'))
 const HistoryPage = lazy(() => import('./pages/HistoryPage'))
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="transactions/:transactionId/confirm" element={<ConfirmPage />} />
             <Route path="transactions/:transactionId/dispute" element={<DisputePage />} />
             <Route path="history" element={<HistoryPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="profile" element={<ProfilePage />} />
           </Route>
         </Route>
