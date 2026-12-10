@@ -1,6 +1,6 @@
 # AjoPay — handoff (8 Dec 2026)
 
-Phase 1 (Supabase backend) is past half done. Six migrations are written and pass a smoke
+Phase 1 (Supabase backend) is complete (10 Dec 2026). Seven migrations are written and pass a smoke
 test against Postgres 16. This file has the decisions, what exists, and exactly what is left.
 
 Full product spec (with diagrams): "AjoPay — Product Spec" Claude Doc —
@@ -59,6 +59,7 @@ supabase/migrations/
   20261208000004_read_functions.sql  get_group_overview, get_my_dashboard and their visibility-filtering helpers
   20261208000005_security.sql        RLS select policies on every table, revoked writes, function grants
   20261208000006_storage.sql         private receipts bucket and its upload/read policies
+  20261210000007_shortfall_guard.sql guarded shortfalls on reversals (see 3f)
 supabase/tests/
   local_shim.sql   stand-in for Supabase's auth/storage schemas and roles (plain Postgres testing only)
   smoke.sql        managed-ajo flow: create, join, start, claim, confirm, guards; overview/dashboard per
@@ -146,10 +147,29 @@ withdrawal for Chidi to confirm, open dispute), Church Roof Fund (Chidi holds, a
 - `tests/local_shim.sql` gained pgcrypto in an `extensions` schema and the auth.users token columns so the seed
   also runs on plain Postgres.
 
-### 3f. Tests
-Extend `supabase/tests/smoke.sql`: peer-to-peer circle, group savings withdrawal, project expense,
-dispute both outcomes, reversal, guest contribution, visibility per level, RLS (`set role authenticated`
-and try to read/write what should be hidden).
+### 3f. Tests — DONE (10 Dec 2026)
+`supabase/tests/flows.sql` (new, self-contained, run on its own fresh database): p2p circle run to the end
+(payee = cycle recipient, payee sees the payer's screenshot via `attachments`, only the payee confirms, everyone
+nets to zero), savings deposits + reversal that re-opens the obligation + withdrawal, project expenses (receipt
+required, never more than held, visible to members), guest contribution end to end (receipt page as anon,
+confirm, wrong link type, bad phone, bad path, 5-per-hour limit), disputes with all three outcomes, and
+whole-ledger invariants. Visibility per level and RLS are in `smoke.sql`.
+
+**Shortfall guards — DECIDED and built (10 Dec 2026), migration `20261210000007_shortfall_guard.sql`.**
+Reversing or rejecting an already-confirmed payment after its money was spent is ALLOWED (the record must stay
+true) but guarded:
+1. Only through a dispute: `reverse_transaction` refuses with `shortfall_needs_dispute` (detail = amount);
+   `raise_dispute` now also notifies the payer and receiver, not only managers.
+2. Organizer accepts the exact amount: `get_reversal_shortfall(transaction_id)` (organizer only) shows it, then
+   `resolve_dispute(dispute_id, 'rejected', resolution, p_accept_shortfall_kobo)`; wrong/missing amount ->
+   `shortfall_not_accepted` (detail = amount).
+3. Every member gets `group.shortfall`; audit log `shortfall.created` with the amount.
+4. No payouts, withdrawals or expenses while short (`insufficient_recorded_balance`).
+5. Totals: `held_kobo` is never negative; new `shortfall_kobo` in group totals and dashboard holding cards;
+   clears itself as confirmed money comes in.
+Frontend impact: `resolve_dispute` now has a 4th optional argument and returns
+`{dispute_id, outcome, shortfall_kobo}` (was void); new error codes above; new `shortfall_kobo` field.
+Tested in `flows.sql` section E; applied to local Supabase with `npx supabase migration up`.
 
 ---
 
@@ -173,6 +193,8 @@ createdb ajotest
 psql -d ajotest -f supabase/tests/local_shim.sql
 for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -d ajotest -f "$f"; done
 psql -d ajotest -f supabase/tests/smoke.sql
+# flow tests: their own fresh database (shim + migrations)
+psql -v ON_ERROR_STOP=1 -d ajoflow -f supabase/tests/flows.sql
 # seed: use a SECOND fresh database (shim + migrations), not the smoke-test one
 psql -v ON_ERROR_STOP=1 -d ajoseed -f supabase/seed.sql
 ```
