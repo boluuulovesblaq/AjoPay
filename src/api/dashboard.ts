@@ -1,0 +1,144 @@
+import { useQuery } from '@tanstack/react-query'
+import { useAuth } from '../auth/AuthProvider'
+import { requireSupabase } from '../lib/supabase'
+import { asKobo } from '../lib/money'
+import type { Kobo } from '../types/money'
+
+/**
+ * Shape of `get_my_dashboard()` (supabase/migrations/20261208000004_read_functions.sql).
+ * Money fields arrive as numbers and are branded as Kobo here, once, at the edge.
+ */
+
+export type GroupTemplate = 'ajo_p2p' | 'managed_ajo' | 'group_savings' | 'project_fund' | 'quick_collection'
+export type PayoutMode = 'rotating' | 'individual' | 'project'
+export type ObligationState = 'scheduled' | 'due' | 'overdue' | 'claimed' | 'paid' | 'waived' | 'disputed'
+export type MemberState = ObligationState | 'up_to_date' | 'contributed' | 'none'
+
+export interface Obligation {
+  obligation_id: string
+  cycle_id: string
+  cycle_number: number
+  due_date: string
+  amount_kobo: Kobo
+  reference_code: string
+  state: ObligationState
+  payee: { member_id: string; name: string | null } | null
+}
+
+export interface SavingGroup {
+  group_id: string
+  name: string
+  template: GroupTemplate
+  status: 'draft' | 'active'
+  receiver_mode: 'direct' | 'holder'
+  payout_mode: PayoutMode
+  amount_mode: string
+  amount_kobo: Kobo | null
+  frequency: string
+  member_id: string
+  is_organizer: boolean
+  contributes: boolean
+  state: MemberState
+  next_obligation: Obligation | null
+  my_turn: { cycle_number: number; due_date: string } | null
+  paid_kobo: Kobo
+  claimed_kobo: Kobo
+  owed_kobo: Kobo
+  received_kobo: Kobo
+  balance_kobo: Kobo
+}
+
+export interface HoldingGroup {
+  group_id: string
+  name: string
+  template: GroupTemplate
+  status: 'draft' | 'active'
+  payout_mode: PayoutMode
+  is_organizer: boolean
+  member_count: number
+  pending_requests: number | null
+  held_kobo: Kobo
+  awaiting_kobo: Kobo
+  awaiting_count: number
+  disputed_count: number
+  spent_kobo: Kobo
+  target_kobo: Kobo | null
+}
+
+export interface ToPay extends Obligation {
+  group_id: string
+  group_name: string
+}
+
+export interface ToConfirm {
+  transaction_id: string
+  group_id: string
+  group_name: string
+  type: string
+  amount_kobo: Kobo
+  reference_code: string
+  payer_name: string | null
+  is_anonymous: boolean
+  is_guest: boolean
+  claimed_at: string
+}
+
+export interface OpenDispute {
+  dispute_id: string
+  transaction_id: string
+  group_id: string
+  group_name: string
+  amount_kobo: Kobo
+  reason: string
+  raised_by_name: string | null
+  raised_by_me: boolean
+  can_resolve: boolean
+}
+
+export interface Dashboard {
+  saving: SavingGroup[]
+  holding: HoldingGroup[]
+  pending_groups: { group_id: string; name: string; member_id: string; requested_at: string }[]
+  to_pay: ToPay[]
+  to_confirm: ToConfirm[]
+  open_disputes: OpenDispute[]
+  totals: {
+    held_kobo: Kobo
+    awaiting_kobo: Kobo
+    paid_kobo: Kobo
+    savings_balance_kobo: Kobo
+    owed_kobo: Kobo
+    to_pay_count: number
+    to_confirm_count: number
+    to_confirm_kobo: Kobo
+    open_dispute_count: number
+  }
+  unread_notifications: number
+}
+
+/** Brands every `*_kobo` field (at any depth) as Kobo, rejecting non-integers. */
+function brandKobo<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(brandKobo) as T
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [
+        k,
+        k.endsWith('_kobo') && (typeof v === 'number' || typeof v === 'string') ? asKobo(v) : brandKobo(v),
+      ]),
+    ) as T
+  }
+  return value
+}
+
+export function useDashboard() {
+  const { user } = useAuth()
+  return useQuery({
+    queryKey: ['dashboard', user?.id],
+    enabled: Boolean(user),
+    queryFn: async (): Promise<Dashboard> => {
+      const { data, error } = await requireSupabase().rpc('get_my_dashboard')
+      if (error) throw error
+      return brandKobo(data as Dashboard)
+    },
+  })
+}

@@ -12,6 +12,7 @@ const ContributePage = lazy(() => import('./pages/ContributePage'))
 const GuestReceiptPage = lazy(() => import('./pages/GuestReceiptPage'))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 const HomePage = lazy(() => import('./pages/HomePage'))
+const GroupsPage = lazy(() => import('./pages/GroupsPage'))
 const CreateGroupPage = lazy(() => import('./pages/CreateGroupPage'))
 const GroupDetailPage = lazy(() => import('./pages/GroupDetailPage'))
 const PayPage = lazy(() => import('./pages/PayPage'))
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="onboarding" element={<OnboardingPage />} />
           <Route element={<AppLayout />}>
             <Route path="home" element={<HomePage />} />
+            <Route path="groups" element={<GroupsPage />} />
             <Route path="groups/new" element={<CreateGroupPage />} />
             <Route path="groups/:groupId" element={<GroupDetailPage />} />
             <Route path="groups/:groupId/pay" element={<PayPage />} />
