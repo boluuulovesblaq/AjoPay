@@ -7,13 +7,15 @@ import { ScreenPlaceholder } from './ScreenPlaceholder'
 
 export default function GroupDetailPage() {
   const { groupId } = useParams()
-  const justCreated = Boolean((useLocation().state as { justCreated?: boolean } | null)?.justCreated)
+  const state = useLocation().state as { justCreated?: boolean; joined?: boolean; groupName?: string } | null
+  const justCreated = Boolean(state?.justCreated)
+  const joined = Boolean(state?.joined)
   const { data } = useDashboard()
   const group = data?.holding.find((g) => g.group_id === groupId) ?? data?.saving.find((g) => g.group_id === groupId)
 
   return (
     <div className="flex flex-col gap-6">
-      {justCreated && (
+      {(justCreated || joined) && (
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -26,8 +28,17 @@ export default function GroupDetailPage() {
             </svg>
           </span>
           <div>
-            <p className="font-semibold">{group ? `${group.name} is ready` : 'Your group is ready'}</p>
-            <p className="text-sm text-ink-muted">Share the link below so members can join.</p>
+            {justCreated ? (
+              <>
+                <p className="font-semibold">{group ? `${group.name} is ready` : 'Your group is ready'}</p>
+                <p className="text-sm text-ink-muted">Share the link below so members can join.</p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold">You’ve joined {group?.name ?? state?.groupName ?? 'the group'}</p>
+                <p className="text-sm text-ink-muted">What you owe and pay in this group will show here.</p>
+              </>
+            )}
           </div>
         </motion.div>
       )}
@@ -43,7 +54,8 @@ export default function GroupDetailPage() {
         </header>
       )}
 
-      {groupId && <ShareJoinLink groupId={groupId} groupName={group?.name} />}
+      {/* only organizers can read the code; skip the call for everyone else */}
+      {groupId && group?.is_organizer && <ShareJoinLink groupId={groupId} groupName={group.name} />}
 
       <ScreenPlaceholder
         title={group ? 'Group overview' : 'Group'}
