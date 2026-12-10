@@ -14,6 +14,10 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 
+-- Supabase keeps pgcrypto (crypt, gen_salt) in the extensions schema; seed.sql uses it
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+
 create schema auth;
 grant usage on schema auth to anon, authenticated, service_role;
 
@@ -27,6 +31,10 @@ create table auth.users (
   email_confirmed_at timestamptz,
   phone text unique,
   phone_confirmed_at timestamptz,
+  confirmation_token text,
+  recovery_token text,
+  email_change_token_new text,
+  email_change text,
   raw_app_meta_data jsonb default '{}'::jsonb,
   raw_user_meta_data jsonb default '{}'::jsonb,
   created_at timestamptz default now(),

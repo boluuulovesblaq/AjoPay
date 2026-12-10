@@ -23,6 +23,19 @@ Read `HANDOFF.md` first: it holds every product decision and the list of what is
 - Visibility is filtered on the server, never only in the UI.
 - Never put the Supabase service role key in frontend code or commit it.
 
+## Two sessions at once
+The project is worked on by two Claude sessions sharing this folder and branch.
+- **Backend session** owns `supabase/` (migrations, tests, seed, edge functions).
+- **Frontend session** owns `src/`, `public/`, `index.html`, `package.json`, `package-lock.json`,
+  `vite.config.js`, `tsconfig.json`, `eslint.config.js`, `.env.example`.
+- Shared files (`CLAUDE.md`, `HANDOFF.md`): edit only a small section, and say so to the user.
+- Never edit, delete or format files the other session owns. If you need a change there, tell the user.
+- Stage only your own paths (`git add supabase/` or `git add src/ ...`). Never `git add -A` or `git add .`.
+- Commit only when the user asks, and only one session at a time.
+- No history rewrites (`rebase`, `commit --amend`, `reset`, force push) and no branch switching
+  (`checkout`/`switch`) while both sessions are running.
+- Leave the other session's uncommitted files alone: don't stash, restore or clean them.
+
 ## Working style
 - Do not build or change things unless the user asks. Explain the plan, then do it.
 - Show progress as you go: say which file you are on, and run tests so the user sees results.

@@ -1,6 +1,6 @@
 # AjoPay — handoff (8 Dec 2026)
 
-Phase 1 (Supabase backend) is about half done. Three migrations are written and pass a smoke
+Phase 1 (Supabase backend) is past half done. Six migrations are written and pass a smoke
 test against Postgres 16. This file has the decisions, what exists, and exactly what is left.
 
 Full product spec (with diagrams): "AjoPay — Product Spec" Claude Doc —
@@ -56,9 +56,13 @@ supabase/migrations/
   20261208000001_schema.sql          enums, 15 tables, constraints, append-only + balance triggers
   20261208000002_core_functions.sql  helpers, signup trigger, profile/bank, groups, schedule, invite links, membership
   20261208000003_money_functions.sql ledger posting, claim/confirm/reject, payouts, expenses, reversal, disputes, guests
+  20261208000004_read_functions.sql  get_group_overview, get_my_dashboard and their visibility-filtering helpers
+  20261208000005_security.sql        RLS select policies on every table, revoked writes, function grants
+  20261208000006_storage.sql         private receipts bucket and its upload/read policies
 supabase/tests/
   local_shim.sql   stand-in for Supabase's auth/storage schemas and roles (plain Postgres testing only)
-  smoke.sql        managed-ajo flow: create, join, start, claim, confirm, guards
+  smoke.sql        managed-ajo flow: create, join, start, claim, confirm, guards; overview/dashboard per
+                   visibility level (count, names, names_status), anonymous members, outsider refused
 ```
 
 Tables: profiles, bank_accounts, contributors, groups, group_members, cycles, obligations,
@@ -71,6 +75,7 @@ RPCs already written (all SECURITY DEFINER, check `auth.uid()` themselves):
 - Links/members: `get_invite_code`, `regenerate_invite_code`, `preview_invite` (anon), `join_with_code`, `request_to_join`, `set_member_status`, `update_my_membership`, `mark_notifications_read`
 - Money: `get_payment_details`, `claim_payment`, `confirm_transaction`, `reject_transaction`, `record_payout`, `record_expense`, `reverse_transaction`, `raise_dispute`, `resolve_dispute`
 - Guests: `guest_contribute` (service role only), `get_guest_receipt` (anon)
+- Reads: `get_group_overview`, `get_my_dashboard`
 
 Error style: functions raise short snake_case messages (`not_the_receiver`, `amount_must_match`, ...).
 Exception: `join_with_code` / `request_to_join` RETURN `{"error":"invalid_code"}` so the failed
@@ -80,60 +85,66 @@ attempt is kept for rate limiting (10 failures / 15 min).
 
 ## 3. What is left in Phase 1
 
-### 3a. `20261208000004_read_functions.sql`
-- `_obligation_state(status, obligation_id, due_date) → text`: paid | waived | claimed | disputed | overdue | due | scheduled.
-- `get_group_overview(group_id) → jsonb` for the group detail screen. Pending members get only basic info.
-  - `group`, `holder` (name always visible), `me` (membership, balance, paid total, next obligation, my obligations)
-  - `totals` for holder groups: held_kobo, awaiting_kobo, awaiting_count, disputed_count, spent_kobo, target_kobo
-  - `members`, filtered by effective visibility (manager → full):
-    count = only me + holder; names = names; names_status = + current state; full = + paid/owed/balance.
-    `show_anonymous` members appear as "Anonymous" to non-managers.
-  - `cycles` (rotating grid): recipient (name per visibility), payout state, cells per member (names_status+; otherwise only my cell)
-  - `activity` (last 50): amounts only for full visibility, own rows, expenses, or managers; expenses always visible
-  - `pending_members` for the organizer
-- `get_my_dashboard() → jsonb`: `saving` (groups I contribute to), `holding` (groups I hold, with held/awaiting),
-  `to_pay` (my due/overdue obligations), `to_confirm` (claims where I am the receiver),
-  `open_disputes`, combined `totals`, `unread_notifications`.
+### 3a. `20261208000004_read_functions.sql` — DONE (8 Dec 2026)
+Written as specified. Rules the spec left open, now settled (also in the file header):
+- `owed_kobo` = open obligations whose state is due/overdue; a claimed obligation counts in `claimed_kobo`, not owed.
+- Member state = most urgent obligation: overdue > disputed > due > claimed > scheduled; all settled = `up_to_date`;
+  groups without a schedule use `claimed | contributed | none`.
+- Activity for non-managers: own rows and expenses always; other people's rows only at names_status+ and only
+  when confirmed or reversed (so a rejected claim is never shown to peers); amounts only at full.
+- Holder and organizer names are never anonymised. The receiver of a claim sees the payer's real name in
+  `to_confirm` (they must match it to their bank statement), with an `is_anonymous` flag.
+- Rotating payout state: holder groups `received | sent | disputed | pending | upcoming` (from payout txns to the
+  cycle's recipient); peer-to-peer `received` (all obligations paid) `| collecting | upcoming`.
+- Internal helpers (do NOT grant to clients): `_obligation_state`, `_display_name`, `_member_numbers`,
+  `_member_state`, `_obligation_json`, `_next_obligation`, `_group_totals`.
+- In 3b grant `get_group_overview` and `get_my_dashboard` to authenticated.
 
-### 3b. `20261208000005_security.sql`
-- Enable RLS on every table. Select-only policies (no write policies at all):
-  - profiles: own, or members of groups I manage
-  - bank_accounts: own
-  - contributors: own, or payers in groups I manage
-  - groups: `is_group_participant(id)`
-  - group_members: own row, or `can_manage_group(group_id)`
-  - cycles: `is_group_member(group_id)`
-  - obligations: `can_manage_group(group_id)` or `is_my_member(member_id)`
-  - transactions: manage group, or payer = `my_contributor_id()`, or `is_my_member(recipient_member_id)`, or `created_by = auth.uid()`
-  - attachments / ledger_entries / disputes: visible when the parent row is visible
-  - ledger_accounts: manage group, or `is_my_member(member_id)`
-  - invite_codes: `is_group_organizer(group_id)`
-  - audit_log: `is_group_member(group_id)`
-  - notifications: own; code_attempts: none
-- `revoke insert, update, delete on all tables in schema public from anon, authenticated;` and `revoke select ... from anon`.
-- `revoke execute on all functions in schema public from public, anon, authenticated;` then grant back:
-  anon + authenticated: `preview_invite`, `get_guest_receipt`;
-  authenticated: every RPC in section 2 except `guest_contribute`, plus the RLS helpers
-  (`is_group_member`, `is_group_participant`, `is_group_organizer`, `can_manage_group`, `is_my_member`, `my_contributor_id`, `_try_uuid`);
-  service_role: `guest_contribute`.
+### 3b. `20261208000005_security.sql` — DONE (8 Dec 2026)
+Written as specified: RLS on all 16 tables, select-only policies, no write policies; anon reads no table.
+Function grants: anon + authenticated `preview_invite`, `get_guest_receipt`; authenticated every RPC in
+section 2 (including `get_group_overview`, `get_my_dashboard`) plus the RLS helpers and `_try_uuid`;
+service_role `guest_contribute` and `preview_invite`. Every other function (`_post_ledger`, `_notify`, ...) is
+callable by no client.
+- Default privileges are also revoked, so tables/functions added by LATER migrations get no client access:
+  each new migration must enable RLS, add policies and grant execute explicitly.
+- Smoke test checks this as the real `authenticated` and `anon` roles (member, manager, outsider, anon):
+  row counts per table, 8 direct writes/internal calls refused with `insufficient_privilege`.
 
-### 3c. `20261208000006_storage.sql`
-- Private bucket `receipts`: 5 MB limit; jpeg, png, webp, heic, heif, pdf.
-- Path: `<group_id>/<user_id or 'guest'>/<file>`.
-- Insert: authenticated, folder[2] = `auth.uid()`, and `is_group_member(_try_uuid(folder[1]))`.
-- Select: own folder, or `can_manage_group(folder[1])`, or a visible `attachments` row with that `storage_key`
-  (so a peer-to-peer payee can see the payer's screenshot). No update/delete.
+### 3c. `20261208000006_storage.sql` — DONE (8 Dec 2026)
+Written as specified: private bucket `receipts` (5 MB; jpeg, png, webp, heic, heif, pdf), insert and select
+policies only. Insert also requires exactly `<group>/<me>/<file>` (no deeper folders).
+- Size/type limits are enforced by the Storage API from the bucket row, not by Postgres: the plain-Postgres
+  smoke test cannot check them; test an oversize upload once on `supabase start`.
+- Smoke test covers: upload to own folder + claim with it, refused uploads (other's folder, wrong depth,
+  group not joined, non-uuid group), update/delete change nothing, visibility for payer / other member /
+  holder / outsider. NOT yet covered: the peer-to-peer payee seeing the payer's screenshot via `attachments`
+  (needs the direct circle planned in 3f).
 
-### 3d. Edge function `supabase/functions/guest-contribute/index.ts`
-POST multipart: code, name, phone, amount_kobo, note, anonymous, captcha_token, file.
-1. Verify Cloudflare Turnstile (`TURNSTILE_SECRET_KEY`); refuse if unset unless `ALLOW_NO_CAPTCHA=true` (local only).
-2. Check type/size (≤ 5 MB). 3. `preview_invite(code)` with the service role → group id, must be a valid contribute link.
-4. Upload to `receipts/<group_id>/guest/<uuid>.<ext>`. 5. Call `guest_contribute`; on error delete the upload.
-6. Return `{reference_code, receipt_token}`. CORS headers. Import `npm:@supabase/supabase-js@2`.
+### 3d. Edge function `supabase/functions/guest-contribute/` — DONE (8 Dec 2026)
+Written as specified. Files: `handler.ts` (all logic, no imports), `index.ts` (wires supabase-js service role +
+Turnstile), `handler_test.ts` (9 tests with fakes: `deno test --no-config --no-lock supabase/functions/guest-contribute/`).
+- File type is decided from the file's bytes (jpeg/png/webp/pdf/heic/heif), never the client's claimed type;
+  the upload uses the sniffed type and extension.
+- Response `{reference_code, receipt_token, group_name, status}`; errors `{error: <snake_case>}` with statuses
+  (400 form, 403 captcha_failed, 404 invalid_code, 410 expired/closed/used_up, 413, 415, 429 too_many_requests,
+  503 captcha_not_configured when TURNSTILE_SECRET_KEY is missing and ALLOW_NO_CAPTCHA is not `true`).
+- Secrets: `TURNSTILE_SECRET_KEY`, optional `ALLOWED_ORIGINS` (comma list, default `*`; set it in production),
+  `ALLOW_NO_CAPTCHA=true` local only.
+- Frontend calls it with `supabase.functions.invoke('guest-contribute', { body: formData })`, which sends the
+  anon key, so the default JWT check passes.
+- NOT yet verified: `index.ts` is not type-checked or run (needs the npm package and `supabase functions serve`);
+  the real Storage upload + `guest_contribute` path end to end (planned in 3f / first `supabase start`).
 
-### 3e. `supabase/seed.sql`
-Local-only: 4 users in `auth.users` + `auth.identities` (email provider), then call the RPCs as each
-user (`set_config('request.jwt.claims', '{"sub":"<id>"}', true)`) to create one group per template.
+### 3e. `supabase/seed.sql` — DONE (8 Dec 2026)
+Local only. Users (password `ajopay-local-1`): bolu@, tunde@, amaka@, chidi@ `ajopay.test`. Groups built through the
+RPCs, one per template, each mid-flow: Office Esusu (p2p, schedule shifted 8 days back so cycle 2 is overdue,
+a claim for Bolu to confirm), Lagos Devs Pool (Tunde holds, claim for Tunde), Ileya Savings (Amaka holds,
+withdrawal for Chidi to confirm, open dispute), Church Roof Fund (Chidi holds, anonymous claim), Ada's Wedding Gift
+(approval required, Tunde pending). Every user's dashboard has something in it.
+- No expense or guest payment is seeded: both need a real file in Storage.
+- `tests/local_shim.sql` gained pgcrypto in an `extensions` schema and the auth.users token columns so the seed
+  also runs on plain Postgres.
 
 ### 3f. Tests
 Extend `supabase/tests/smoke.sql`: peer-to-peer circle, group savings withdrawal, project expense,
@@ -150,6 +161,11 @@ npx supabase init          # once; keeps the existing supabase/migrations folder
 npx supabase start
 npx supabase db reset      # runs migrations + seed.sql
 ```
+CLI 3.x writes `supabase/config.jsonc`. On this 8 GB laptop the full stack timed out and the CLI tore it down,
+so realtime and analytics (logflare + vector) are switched off in `config.jsonc`; start with
+`npx supabase start --ignore-health-check` (first boot is slow; a late-healthy service no longer kills the stack).
+Verified 8 Dec 2026 on Postgres 17: all migrations + seed apply, email sign-in works for the seed users,
+`get_my_dashboard` over the REST API returns their data, direct table writes get 403 and anon reads 401.
 
 Without Docker, plain Postgres 15+:
 ```bash
@@ -157,6 +173,8 @@ createdb ajotest
 psql -d ajotest -f supabase/tests/local_shim.sql
 for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -d ajotest -f "$f"; done
 psql -d ajotest -f supabase/tests/smoke.sql
+# seed: use a SECOND fresh database (shim + migrations), not the smoke-test one
+psql -v ON_ERROR_STOP=1 -d ajoseed -f supabase/seed.sql
 ```
 
 Deploying to a hosted project: `npx supabase link --project-ref <ref>` then `npx supabase db push`.
