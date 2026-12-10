@@ -13,18 +13,19 @@ import './index.css'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
-      <HideAmountsProvider>
-        {/* Respect the OS "reduce motion" setting for every animation. */}
-        <MotionConfig reducedMotion="user">
-          <QueryClientProvider client={queryClient}>
-            <BrowserRouter>
-              <AuthProvider>
+      {/* Respect the OS "reduce motion" setting for every animation. */}
+      <MotionConfig reducedMotion="user">
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter>
+            <AuthProvider>
+              {/* inside Auth and Query: the setting is saved on the signed-in user's profile */}
+              <HideAmountsProvider>
                 <App />
-              </AuthProvider>
-            </BrowserRouter>
-          </QueryClientProvider>
-        </MotionConfig>
-      </HideAmountsProvider>
+              </HideAmountsProvider>
+            </AuthProvider>
+          </BrowserRouter>
+        </QueryClientProvider>
+      </MotionConfig>
     </ThemeProvider>
   </StrictMode>,
 )

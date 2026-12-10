@@ -47,14 +47,14 @@ function HomeContent({ data }: { data: Dashboard }) {
           <Money kobo={t.paid_kobo} className="mt-2 block text-3xl font-semibold" />
           <p className="mt-1 text-xs text-on-inverse/50">
             across {data.saving.length} {data.saving.length === 1 ? 'group' : 'groups'}
-            {t.owed_kobo > 0 && <> · <Money kobo={t.owed_kobo} /> due now</>}
+            {(t.owed_kobo ?? 0) > 0 && <> · <Money kobo={t.owed_kobo} /> due now</>}
           </p>
         </div>
         <div className="rounded-2xl border border-border p-5">
           <p className="text-sm text-ink-muted">Held for others</p>
           <Money kobo={t.held_kobo} className="mt-2 block text-3xl font-semibold" />
           <p className="mt-1 text-xs text-ink-muted">
-            {t.awaiting_kobo > 0 ? <><Money kobo={t.awaiting_kobo} /> awaiting your confirmation</> : `in ${data.holding.length} ${data.holding.length === 1 ? 'group' : 'groups'}`}
+            {(t.awaiting_kobo ?? 0) > 0 ? <><Money kobo={t.awaiting_kobo} /> awaiting your confirmation</> : `in ${data.holding.length} ${data.holding.length === 1 ? 'group' : 'groups'}`}
           </p>
         </div>
         <div className={cn('rounded-2xl border p-5', actionCount > 0 ? 'border-accent/40 bg-accent/5' : 'border-border')}>

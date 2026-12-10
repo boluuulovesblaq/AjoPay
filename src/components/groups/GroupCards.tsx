@@ -72,7 +72,9 @@ export function SavingCard({ g }: { g: SavingGroup }) {
 }
 
 export function HoldingCard({ g }: { g: HoldingGroup }) {
-  const progress = g.target_kobo ? Math.min(100, Math.round((g.held_kobo / g.target_kobo) * 100)) : null
+  // no progress bar while amounts are hidden (null): a percentage would give the amount away
+  const progress =
+    g.target_kobo && g.held_kobo !== null ? Math.min(100, Math.round((g.held_kobo / g.target_kobo) * 100)) : null
   return (
     <li>
       <Link to={`/groups/${g.group_id}`} className="flex h-full flex-col gap-4 rounded-2xl border border-border p-5 transition hover:border-ink/30">

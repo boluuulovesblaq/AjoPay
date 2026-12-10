@@ -7,7 +7,12 @@ import type { Kobo } from '../types/money'
 /**
  * Shape of `get_my_dashboard()` (supabase/migrations/20261208000004_read_functions.sql).
  * Money fields arrive as numbers and are branded as Kobo here, once, at the edge.
+ * While the user has "hide amounts" on, the server sends null for amounts (amounts_hidden: true),
+ * except where they act on them: to_pay, to_confirm and open_disputes keep real amounts.
  */
+
+/** An amount the server may leave out (hide amounts). <Money> shows the mask for null. */
+export type MaybeKobo = Kobo | null
 
 export type GroupTemplate = 'ajo_p2p' | 'managed_ajo' | 'group_savings' | 'project_fund' | 'quick_collection'
 export type PayoutMode = 'rotating' | 'individual' | 'project'
@@ -19,7 +24,7 @@ export interface Obligation {
   cycle_id: string
   cycle_number: number
   due_date: string
-  amount_kobo: Kobo
+  amount_kobo: MaybeKobo
   reference_code: string
   state: ObligationState
   payee: { member_id: string; name: string | null } | null
@@ -33,7 +38,7 @@ export interface SavingGroup {
   receiver_mode: 'direct' | 'holder'
   payout_mode: PayoutMode
   amount_mode: string
-  amount_kobo: Kobo | null
+  amount_kobo: MaybeKobo
   frequency: string
   member_id: string
   is_organizer: boolean
@@ -41,11 +46,11 @@ export interface SavingGroup {
   state: MemberState
   next_obligation: Obligation | null
   my_turn: { cycle_number: number; due_date: string } | null
-  paid_kobo: Kobo
-  claimed_kobo: Kobo
-  owed_kobo: Kobo
-  received_kobo: Kobo
-  balance_kobo: Kobo
+  paid_kobo: MaybeKobo
+  claimed_kobo: MaybeKobo
+  owed_kobo: MaybeKobo
+  received_kobo: MaybeKobo
+  balance_kobo: MaybeKobo
 }
 
 export interface HoldingGroup {
@@ -57,12 +62,14 @@ export interface HoldingGroup {
   is_organizer: boolean
   member_count: number
   pending_requests: number | null
-  held_kobo: Kobo
-  awaiting_kobo: Kobo
+  held_kobo: MaybeKobo
+  awaiting_kobo: MaybeKobo
   awaiting_count: number
   disputed_count: number
-  spent_kobo: Kobo
-  target_kobo: Kobo | null
+  spent_kobo: MaybeKobo
+  target_kobo: MaybeKobo
+  /** Money spent that later turned out unpaid: Held never goes below zero, this shows the gap. */
+  shortfall_kobo: MaybeKobo
 }
 
 export interface ToPay extends Obligation {
@@ -103,16 +110,18 @@ export interface Dashboard {
   to_confirm: ToConfirm[]
   open_disputes: OpenDispute[]
   totals: {
-    held_kobo: Kobo
-    awaiting_kobo: Kobo
-    paid_kobo: Kobo
-    savings_balance_kobo: Kobo
-    owed_kobo: Kobo
+    held_kobo: MaybeKobo
+    awaiting_kobo: MaybeKobo
+    paid_kobo: MaybeKobo
+    savings_balance_kobo: MaybeKobo
+    owed_kobo: MaybeKobo
     to_pay_count: number
     to_confirm_count: number
-    to_confirm_kobo: Kobo
+    to_confirm_kobo: MaybeKobo
     open_dispute_count: number
   }
+  /** True while hide amounts is on: most *_kobo fields above are null. */
+  amounts_hidden: boolean
   unread_notifications: number
 }
 

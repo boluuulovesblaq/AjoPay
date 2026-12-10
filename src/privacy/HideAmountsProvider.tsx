@@ -1,10 +1,15 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '../auth/AuthProvider'
+import { requireSupabase } from '../lib/supabase'
 
 /**
- * "Hide amounts": masks every naira amount drawn by <Money> (for when someone can see your screen).
- * Display only: nothing about the data changes. Remembered on this device.
+ * "Hide amounts". Saved on the profile (profiles.hide_amounts, set with set_hide_amounts), so it follows
+ * the person to every device; while it is on the server also leaves amounts out of get_my_dashboard and
+ * get_group_overview (they come back null). localStorage is only a cache so the first paint is right.
+ * Signed out (landing page), it is local only.
  */
-const STORAGE_KEY = 'ajopay-hide-amounts'
+const CACHE_KEY = 'ajopay-hide-amounts'
 
 interface HideAmountsState {
   hidden: boolean
@@ -13,28 +18,63 @@ interface HideAmountsState {
 
 const HideAmountsContext = createContext<HideAmountsState>({ hidden: false, toggle: () => {} })
 
-function readStored(): boolean {
+function readCache(): boolean {
   try {
-    return localStorage.getItem(STORAGE_KEY) === '1'
+    return localStorage.getItem(CACHE_KEY) === '1'
   } catch {
     return false
   }
 }
 
+function writeCache(hidden: boolean) {
+  try {
+    localStorage.setItem(CACHE_KEY, hidden ? '1' : '0')
+  } catch {
+    // storage blocked: the server value still applies
+  }
+}
+
 export function HideAmountsProvider({ children }: { children: ReactNode }) {
-  const [hidden, setHidden] = useState(readStored)
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const key = ['hide-amounts', user?.id]
+  const [cached] = useState(readCache)
+  const [local, setLocal] = useState<boolean | null>(null) // signed out, or while a change is saving
+
+  const server = useQuery({
+    queryKey: key,
+    enabled: Boolean(user),
+    queryFn: async (): Promise<boolean> => {
+      const { data, error } = await requireSupabase().from('profiles').select('hide_amounts').eq('id', user!.id).single()
+      if (error) throw error
+      return data.hide_amounts as boolean
+    },
+  })
+
+  const save = useMutation({
+    mutationFn: async (next: boolean) => {
+      const { data, error } = await requireSupabase().rpc('set_hide_amounts', { p_hidden: next })
+      if (error) throw error
+      return data as boolean
+    },
+    onSuccess: (saved) => {
+      qc.setQueryData(key, saved)
+      // the server now sends (or stops sending) amounts: fetch them again
+      qc.invalidateQueries({ queryKey: ['dashboard'] })
+      qc.invalidateQueries({ queryKey: ['group-overview'] })
+    },
+    onSettled: () => setLocal(null), // fall back to the server value (unchanged if saving failed)
+  })
+
+  const hidden = local ?? server.data ?? cached
+
+  useEffect(() => writeCache(hidden), [hidden])
 
   const toggle = useCallback(() => {
-    setHidden((h) => {
-      const next = !h
-      try {
-        localStorage.setItem(STORAGE_KEY, next ? '1' : '0')
-      } catch {
-        // storage blocked: still works for this visit
-      }
-      return next
-    })
-  }, [])
+    const next = !hidden
+    setLocal(next) // show the change straight away
+    if (user) save.mutate(next)
+  }, [hidden, user, save])
 
   const value = useMemo(() => ({ hidden, toggle }), [hidden, toggle])
   return <HideAmountsContext.Provider value={value}>{children}</HideAmountsContext.Provider>
